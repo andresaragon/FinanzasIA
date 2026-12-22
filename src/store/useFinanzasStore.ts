@@ -16,6 +16,8 @@ type FinanzasState = {
   cerrarSesion: () => Promise<void>;
   cargar: () => Promise<void>;
   agregarGasto: (gasto: Omit<Gasto, 'id' | 'userId' | 'creadoEn'>) => Promise<boolean>;
+  guardarPresupuesto: (presupuesto: Omit<Presupuesto, 'id'>) => Promise<boolean>;
+  eliminarPresupuesto: (id: string) => Promise<boolean>;
   limpiarError: () => void;
 };
 
@@ -82,6 +84,52 @@ export const useFinanzasStore = create<FinanzasState>((set, get) => ({
       categoria_id: gasto.categoriaId,
       origen: gasto.origen,
     });
+
+    if (error) {
+      set({ error: error.message });
+      return false;
+    }
+
+    set({ error: null });
+    await get().cargar();
+    return true;
+  },
+
+  guardarPresupuesto: async (presupuesto) => {
+    const { session, presupuestos } = get();
+    if (!session) return false;
+
+    const existente = presupuestos.find(
+      (p) => p.categoriaId === presupuesto.categoriaId && p.mes === presupuesto.mes
+    );
+
+    const { error } = existente
+      ? await supabase
+          .from('budgets')
+          .update({ monto_limite: presupuesto.montoLimite })
+          .eq('id', existente.id)
+      : await supabase.from('budgets').insert({
+          user_id: session.user.id,
+          categoria_id: presupuesto.categoriaId,
+          monto_limite: presupuesto.montoLimite,
+          mes: presupuesto.mes,
+        });
+
+    if (error) {
+      set({ error: error.message });
+      return false;
+    }
+
+    set({ error: null });
+    await get().cargar();
+    return true;
+  },
+
+  eliminarPresupuesto: async (id) => {
+    const { session } = get();
+    if (!session) return false;
+
+    const { error } = await supabase.from('budgets').delete().eq('id', id);
 
     if (error) {
       set({ error: error.message });
