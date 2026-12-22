@@ -82,3 +82,21 @@ from (
 where not exists (
   select 1 from categories where categories.nombre = c.nombre and categories.user_id is null
 );
+
+-- Caché de análisis mensual generado con IA (uno por usuario y mes)
+create table if not exists ai_insights (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  mes char(7) not null, -- 'YYYY-MM'
+  resumen text not null,
+  recomendaciones jsonb not null default '[]'::jsonb,
+  alertas jsonb not null default '[]'::jsonb,
+  modelo text,
+  generado_en timestamptz not null default now(),
+  unique (user_id, mes)
+);
+
+alter table ai_insights enable row level security;
+
+create policy "analisis propios" on ai_insights
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
