@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
-import type { Categoria, Gasto, InsightIA, Presupuesto } from '../types';
+import { construirContextoAnalisisIA } from '../lib/analisis';
+import { consultarGastosIA, solicitarAnalisisIA } from '../lib/ia';
+import type { Categoria, ConsultaIA, Gasto, InsightIA, Presupuesto } from '../types';
 
 type FinanzasState = {
   session: Session | null;
@@ -11,6 +13,10 @@ type FinanzasState = {
   categorias: Categoria[];
   presupuestos: Presupuesto[];
   insightIA: InsightIA | null;
+  analizandoIA: boolean;
+  consultandoIA: boolean;
+  errorIA: string | null;
+  ultimaConsultaIA: ConsultaIA | null;
 
   inicializarSesion: () => Promise<void>;
   cerrarSesion: () => Promise<void>;
@@ -19,6 +25,10 @@ type FinanzasState = {
   guardarPresupuesto: (presupuesto: Omit<Presupuesto, 'id'>) => Promise<boolean>;
   eliminarPresupuesto: (id: string) => Promise<boolean>;
   limpiarError: () => void;
+  cargarInsight: (mes: string) => Promise<void>;
+  generarAnalisisIA: (mes: string) => Promise<boolean>;
+  preguntarIA: (mes: string, pregunta: string) => Promise<boolean>;
+  limpiarErrorIA: () => void;
 };
 
 export const useFinanzasStore = create<FinanzasState>((set, get) => ({
@@ -29,6 +39,10 @@ export const useFinanzasStore = create<FinanzasState>((set, get) => ({
   categorias: [],
   presupuestos: [],
   insightIA: null,
+  analizandoIA: false,
+  consultandoIA: false,
+  errorIA: null,
+  ultimaConsultaIA: null,
 
   inicializarSesion: async () => {
     const { data } = await supabase.auth.getSession();
@@ -46,12 +60,20 @@ export const useFinanzasStore = create<FinanzasState>((set, get) => ({
       categorias: [],
       presupuestos: [],
       insightIA: null,
+      analizandoIA: false,
+      consultandoIA: false,
+      errorIA: null,
+      ultimaConsultaIA: null,
       error: null,
     });
   },
 
   limpiarError: () => {
     set({ error: null });
+  },
+
+  limpiarErrorIA: () => {
+    set({ errorIA: null });
   },
 
   cargar: async () => {
@@ -140,6 +162,81 @@ export const useFinanzasStore = create<FinanzasState>((set, get) => ({
     await get().cargar();
     return true;
   },
+
+  cargarInsight: async (mes) => {
+    const { session } = get();
+    if (!session) return;
+
+    const tabla = supabase.from('ai_insights');
+    if (!tabla) return;
+
+    const { data, error } = await tabla
+      .select('*')
+      .eq('mes', mes)
+      .maybeSingle();
+
+    if (error) {
+      return;
+    }
+
+    set({ insightIA: data ? mapInsight(data) : null });
+  },
+
+  generarAnalisisIA: async (mes) => {
+    const { session, gastos, categorias, presupuestos, analizandoIA } = get();
+    if (!session || analizandoIA) return false;
+
+    const contexto = construirContextoAnalisisIA(gastos, categorias, presupuestos, mes);
+    if (contexto.cantidadGastosActual === 0) {
+      set({ errorIA: 'Registra al menos un gasto en este mes para generar el análisis.' });
+      return false;
+    }
+
+    set({ analizandoIA: true, errorIA: null });
+    try {
+      const insight = await solicitarAnalisisIA({ mes, contexto });
+      set({ insightIA: insight, analizandoIA: false, errorIA: null });
+      return true;
+    } catch (err) {
+      const mensaje =
+        err instanceof Error ? err.message : 'No se pudo generar el análisis con IA.';
+      set({ errorIA: mensaje, analizandoIA: false });
+      return false;
+    }
+  },
+
+  preguntarIA: async (mes, pregunta) => {
+    const { session, gastos, categorias, presupuestos, consultandoIA } = get();
+    if (!session || consultandoIA) return false;
+
+    const preguntaLimpia = pregunta.trim();
+    if (!preguntaLimpia) {
+      set({ errorIA: 'Escribe una pregunta sobre tus gastos.' });
+      return false;
+    }
+
+    const contexto = construirContextoAnalisisIA(gastos, categorias, presupuestos, mes);
+    if (contexto.cantidadGastosActual === 0) {
+      set({ errorIA: 'Registra al menos un gasto en este mes para consultar con la IA.' });
+      return false;
+    }
+
+    set({ consultandoIA: true, errorIA: null });
+    try {
+      const consulta = await consultarGastosIA({
+        mes,
+        pregunta: preguntaLimpia,
+        contexto,
+      });
+      set({ ultimaConsultaIA: consulta, consultandoIA: false, errorIA: null });
+      return true;
+    } catch (err) {
+      const mensaje =
+        err instanceof Error ? err.message : 'No se pudo responder tu consulta con IA.';
+      set({ errorIA: mensaje, consultandoIA: false });
+      return false;
+    }
+  },
 }));
 
 function mapGasto(row: any): Gasto {
@@ -164,5 +261,16 @@ function mapPresupuesto(row: any): Presupuesto {
     categoriaId: row.categoria_id,
     montoLimite: Number(row.monto_limite),
     mes: row.mes,
+  };
+}
+
+function mapInsight(row: any): InsightIA {
+  return {
+    mes: row.mes,
+    resumen: String(row.resumen ?? ''),
+    alertas: Array.isArray(row.alertas) ? row.alertas.map(String) : [],
+    recomendaciones: Array.isArray(row.recomendaciones) ? row.recomendaciones.map(String) : [],
+    modelo: row.modelo ?? null,
+    generadoEn: row.generado_en,
   };
 }

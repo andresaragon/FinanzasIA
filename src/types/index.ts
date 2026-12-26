@@ -22,6 +22,17 @@ export type Presupuesto = {
 };
 
 export type InsightIA = {
+  mes: string;
   resumen: string;
+  alertas: string[];
+  recomendaciones: string[];
+  modelo?: string | null;
   generadoEn: string;
+};
+
+export type ConsultaIA = {
+  pregunta: string;
+  respuesta: string;
+  modelo?: string | null;
+  respondidoEn: string;
 };
