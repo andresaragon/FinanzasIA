@@ -108,4 +108,18 @@ describe('PresupuestosScreen', () => {
       expect(eliminarPresupuestoMock).toHaveBeenCalledWith('p1');
     });
   });
+
+  it('limpia el formulario si se elimina el presupuesto que se estaba editando', async () => {
+    await render(<PresupuestosScreen />);
+
+    await fireEvent.press(screen.getByTestId('btn-editar-p1'));
+    expect(screen.getByTestId('input-limite').props.value).toBe('200000');
+
+    await fireEvent.press(screen.getByTestId('btn-eliminar-p1'));
+
+    await waitFor(() => {
+      expect(eliminarPresupuestoMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('input-limite').props.value).toBe('');
+    });
+  });
 });

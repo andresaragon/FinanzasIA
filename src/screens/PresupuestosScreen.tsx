@@ -37,6 +37,7 @@ export default function PresupuestosScreen() {
   const [limiteTexto, setLimiteTexto] = useState('');
   const [errores, setErrores] = useState<{ categoriaId?: string; montoLimite?: string }>({});
   const [guardando, setGuardando] = useState(false);
+  const [eliminandoId, setEliminandoId] = useState<string | null>(null);
 
   const mesActual = mesBogota(new Date().toISOString());
   const resumen = estadoPresupuestosMes(gastos, categorias, presupuestos, mesActual);
@@ -81,9 +82,20 @@ export default function PresupuestosScreen() {
     setLimiteTexto(String(Math.round(item.montoLimite)));
   };
 
-  const handleEliminar = async (id: string) => {
+  const handleEliminar = async (item: EstadoPresupuestoItem) => {
+    if (eliminandoId) return;
     limpiarError();
-    await eliminarPresupuesto(id);
+    setEliminandoId(item.id);
+    try {
+      const ok = await eliminarPresupuesto(item.id);
+      if (ok && categoriaId === item.categoriaId) {
+        setCategoriaId(null);
+        setLimiteTexto('');
+        setErrores({});
+      }
+    } finally {
+      setEliminandoId(null);
+    }
   };
 
   return (
@@ -274,10 +286,17 @@ export default function PresupuestosScreen() {
                 </Pressable>
                 <Pressable
                   testID={`btn-eliminar-${item.id}`}
-                  onPress={() => handleEliminar(item.id)}
-                  style={[styles.btnAccion, styles.btnEliminar]}
+                  onPress={() => handleEliminar(item)}
+                  disabled={eliminandoId !== null}
+                  style={[
+                    styles.btnAccion,
+                    styles.btnEliminar,
+                    eliminandoId !== null && styles.btnDeshabilitado,
+                  ]}
                 >
-                  <Text style={styles.btnEliminarTexto}>Eliminar</Text>
+                  <Text style={styles.btnEliminarTexto}>
+                    {eliminandoId === item.id ? 'Eliminando…' : 'Eliminar'}
+                  </Text>
                 </Pressable>
               </View>
             </View>
