@@ -22,6 +22,11 @@ type FinanzasState = {
   cerrarSesion: () => Promise<void>;
   cargar: () => Promise<void>;
   agregarGasto: (gasto: Omit<Gasto, 'id' | 'userId' | 'creadoEn'>) => Promise<boolean>;
+  actualizarGasto: (
+    id: string,
+    cambios: Pick<Gasto, 'monto' | 'descripcion' | 'categoriaId'>
+  ) => Promise<boolean>;
+  eliminarGasto: (id: string) => Promise<boolean>;
   guardarPresupuesto: (presupuesto: Omit<Presupuesto, 'id'>) => Promise<boolean>;
   eliminarPresupuesto: (id: string) => Promise<boolean>;
   limpiarError: () => void;
@@ -106,6 +111,45 @@ export const useFinanzasStore = create<FinanzasState>((set, get) => ({
       categoria_id: gasto.categoriaId,
       origen: gasto.origen,
     });
+
+    if (error) {
+      set({ error: error.message });
+      return false;
+    }
+
+    set({ error: null });
+    await get().cargar();
+    return true;
+  },
+
+  actualizarGasto: async (id, cambios) => {
+    const { session } = get();
+    if (!session) return false;
+
+    const { error } = await supabase
+      .from('expenses')
+      .update({
+        monto: cambios.monto,
+        descripcion: cambios.descripcion,
+        categoria_id: cambios.categoriaId,
+      })
+      .eq('id', id);
+
+    if (error) {
+      set({ error: error.message });
+      return false;
+    }
+
+    set({ error: null });
+    await get().cargar();
+    return true;
+  },
+
+  eliminarGasto: async (id) => {
+    const { session } = get();
+    if (!session) return false;
+
+    const { error } = await supabase.from('expenses').delete().eq('id', id);
 
     if (error) {
       set({ error: error.message });
