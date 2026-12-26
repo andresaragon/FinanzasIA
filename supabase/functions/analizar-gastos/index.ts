@@ -134,16 +134,24 @@ Deno.serve(async (req: Request) => {
   }
 
   const modo: ModoSolicitud = body.modo === 'pregunta' ? 'pregunta' : 'resumen';
-  const mes = typeof body.mes === 'string' && /^\d{4}-\d{2}$/.test(body.mes) ? body.mes : null;
+  const mes =
+    typeof body.mes === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(body.mes) ? body.mes : null;
   if (!mes) {
-    return jsonResponse({ error: 'Debes indicar el mes en formato YYYY-MM.' }, 400);
+    return jsonResponse({ error: 'Debes indicar un mes válido en formato YYYY-MM.' }, 400);
   }
 
-  if (!body.contexto || typeof body.contexto !== 'object') {
+  if (!body.contexto || typeof body.contexto !== 'object' || Array.isArray(body.contexto)) {
     return jsonResponse({ error: 'Falta el contexto de gastos del mes.' }, 400);
   }
 
   const contextoJson = JSON.stringify(body.contexto);
+  const MAX_CONTEXTO_BYTES = 30_000;
+  if (new TextEncoder().encode(contextoJson).length > MAX_CONTEXTO_BYTES) {
+    return jsonResponse(
+      { error: 'El contexto de gastos excede el tamaño máximo permitido (30 KB).' },
+      413
+    );
+  }
 
   try {
     if (modo === 'pregunta') {
